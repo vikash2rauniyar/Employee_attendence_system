@@ -1,10 +1,4 @@
-"""
-Employee Attendance System (PS No. 35)
-B.Tech CSE - Programming Fundamentals and Logic Building Using Python (RU-100-01-0021)
 
-A console application to add employees, mark daily attendance (Present, Absent, Leave),
-and view attendance reports with persistent storage in attendance.txt.
-"""
 
 from datetime import datetime
 import os
