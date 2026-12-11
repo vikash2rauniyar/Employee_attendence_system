@@ -1,5 +1,6 @@
 from datetime import datetime
 import os
+import csv
 
 DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "attendance.txt")
 VALID_STATUSES = ("P", "A", "L")
