@@ -1,3 +1,4 @@
+
 from datetime import datetime
 import os
 import csv
@@ -15,105 +16,169 @@ VALID_STATUSES = ("P", "A", "L")
 
 
 # ==========================================
-# 1. LOAD DATA
+# 1. DATE VALIDATION
+# ==========================================
+
+def is_valid_date(date_str):
+    try:
+        return (
+            datetime.strptime(date_str, "%Y-%m-%d").strftime("%Y-%m-%d")
+            == date_str
+        )
+    except ValueError:
+        return False
+
+
+# ==========================================
+# 2. LOAD DATA
 # ==========================================
 
 def load_data(filename=DATA_FILE):
     employees = []
+    seen_ids = set()
 
     if not os.path.exists(filename):
         return employees
 
     with open(filename, "r", encoding="utf-8") as file:
-        for raw_line in file:
-            line = raw_line.strip()
+        for line in file:
+            line = line.strip()
 
             if not line:
                 continue
 
-            parts = line.split("|", 2)
+            parts = line.split("|")
 
-            if len(parts) < 2:
+            if len(parts) == 3:
+                emp_id, name, record_data = parts
+                department = "Not Assigned"
+
+            elif len(parts) == 4:
+                emp_id, name, department, record_data = parts
+
+            else:
                 continue
 
-            emp_id = parts[0].strip()
-            name = parts[1].strip()
+            emp_id = emp_id.strip().upper()
+            name = name.strip()
+            department = department.strip()
+
+            if not emp_id or not name or emp_id in seen_ids:
+                continue
+
             records = {}
 
-            if len(parts) == 3 and parts[2].strip():
-                for entry in parts[2].split(","):
-                    if ":" in entry:
-                        date_str, status = entry.split(":", 1)
-                        records[date_str.strip()] = status.strip()
+            if record_data.strip():
+                for entry in record_data.split(","):
+                    if ":" not in entry:
+                        continue
+
+                    date_str, status = entry.split(":", 1)
+                    date_str = date_str.strip()
+                    status = status.strip().upper()
+
+                    if is_valid_date(date_str) and status in VALID_STATUSES:
+                        records[date_str] = status
 
             employees.append({
                 "id": emp_id,
                 "name": name,
+                "department": department or "Not Assigned",
                 "records": records
             })
+
+            seen_ids.add(emp_id)
 
     return employees
 
 
 # ==========================================
-# 2. SAVE DATA IN TXT AND CSV
+# 3. EXPORT DATA TO CSV
 # ==========================================
 
-def save_data(employees):
+def export_to_csv(employees):
+    try:
+        with open(
+            CSV_FILE, "w", newline="", encoding="utf-8-sig"
+        ) as file:
 
-    # Save in TXT file
-    with open(DATA_FILE, "w", encoding="utf-8") as file:
+            writer = csv.writer(file)
 
-        for emp in employees:
-            sorted_dates = sorted(emp["records"].keys())
+            writer.writerow([
+                "Employee ID",
+                "Employee Name",
+                "Department",
+                "Date",
+                "Status"
+            ])
 
-            record_str = ",".join(
-                f"{date}:{emp['records'][date]}"
-                for date in sorted_dates
-            )
-
-            file.write(
-                f"{emp['id']}|{emp['name']}|{record_str}\n"
-            )
-
-    # Save in CSV file
-    with open(CSV_FILE, "w", newline="", encoding="utf-8") as file:
-
-        writer = csv.writer(file)
-
-        writer.writerow([
-            "Employee ID",
-            "Employee Name",
-            "Date",
-            "Status"
-        ])
-
-        for emp in employees:
-
-            if not emp["records"]:
-                writer.writerow([
-                    emp["id"],
-                    emp["name"],
-                    "",
-                    ""
-                ])
-
-            else:
-                for date in sorted(emp["records"].keys()):
+            for emp in employees:
+                if not emp["records"]:
                     writer.writerow([
                         emp["id"],
                         emp["name"],
-                        date,
-                        emp["records"][date]
+                        emp["department"],
+                        "",
+                        ""
                     ])
+                else:
+                    for date in sorted(emp["records"]):
+                        writer.writerow([
+                            emp["id"],
+                            emp["name"],
+                            emp["department"],
+                            date,
+                            emp["records"][date]
+                        ])
+
+        return True
+
+    except OSError as error:
+        print("CSV saving error:", error)
+        return False
 
 
 # ==========================================
-# 3. GENERATE EMPLOYEE ID
+# 4. SAVE DATA
+# ==========================================
+
+def save_data(employees):
+    temp_file = DATA_FILE + ".tmp"
+
+    try:
+        with open(temp_file, "w", encoding="utf-8") as file:
+
+            for emp in employees:
+                records = ",".join(
+                    f"{date}:{emp['records'][date]}"
+                    for date in sorted(emp["records"])
+                )
+
+                file.write(
+                    f"{emp['id']}|{emp['name']}|"
+                    f"{emp['department']}|{records}\n"
+                )
+
+        os.replace(temp_file, DATA_FILE)
+
+        export_to_csv(employees)
+
+        return True
+
+    except OSError as error:
+        print("Data saving error:", error)
+
+        if os.path.exists(temp_file):
+            os.remove(temp_file)
+
+        return False
+
+
+# ==========================================
+# 5. GENERATE EMPLOYEE ID
 # ==========================================
 
 def generate_employee_id(employees):
-
     max_num = 100
 
     for emp in employees:
@@ -126,139 +191,88 @@ def generate_employee_id(employees):
 
 
 # ==========================================
-# 4. FIND EMPLOYEE
+# 6. FIND EMPLOYEE
 # ==========================================
 
 def find_employee(employees, emp_id):
-
-    target_id = emp_id.strip().upper()
+    target = emp_id.strip().upper()
 
     for emp in employees:
-        if emp["id"].upper() == target_id:
+        if emp["id"].upper() == target:
             return emp
 
     return None
 
 
 # ==========================================
-# 5. DATE VALIDATION
+# 7. VALIDATE TEXT
 # ==========================================
 
-def is_valid_date(date_str):
+def valid_text(value):
+    value = value.strip()
 
-    try:
-        datetime.strptime(date_str, "%Y-%m-%d")
-        return len(date_str) == 10
-    except ValueError:
-        return False
-
-
-# ==========================================
-# 6. STATUS VALIDATION
-# ==========================================
-
-def is_valid_status(status):
-
-    return status in VALID_STATUSES
+    return (
+        bool(value)
+        and not any(char in value for char in "|,\n\r")
+    )
 
 
 # ==========================================
-# 7. ADD EMPLOYEE
+# 8. SEARCH EMPLOYEE
 # ==========================================
 
-def add_employee(employees, name):
+def search_employee(employees):
+    query = input("Enter Employee ID or Name: ").strip()
 
-    clean_name = name.strip().replace("|", " ")
+    results = [
+        emp for emp in employees
+        if query.lower() == emp["id"].lower()
+        or query.lower() in emp["name"].lower()
+    ]
 
-    if not clean_name:
-        print("Employee name cannot be empty.")
+    if not results:
+        print("Employee not found.")
+        return
+
+    print("\n========== SEARCH RESULTS ==========")
+
+    for emp in results:
+        print(
+            f"{emp['id']} | {emp['name']} | "
+            f"{emp['department']}"
+        )
+
+
+# ==========================================
+# 9. ADD EMPLOYEE
+# ==========================================
+
+def add_employee(employees):
+    name = input("Enter employee name: ").strip()
+    department = input("Enter department: ").strip()
+
+    if not valid_text(name) or not valid_text(department):
+        print("Invalid name or department.")
         return
 
     emp_id = generate_employee_id(employees)
 
-    new_employee = {
+    employee = {
         "id": emp_id,
-        "name": clean_name,
+        "name": name,
+        "department": department,
         "records": {}
     }
 
-    employees.append(new_employee)
+    employees.append(employee)
 
-    save_data(employees)
-
-    print(f"Employee added successfully!")
-    print(f"Employee ID: {emp_id}")
-    print(f"Employee Name: {clean_name}")
-
-
-# ==========================================
-# 8. MARK ATTENDANCE
-# ==========================================
-
-def mark_attendance(employees, emp_id, date_str, status):
-
-    emp = find_employee(employees, emp_id)
-
-    if emp is None:
-        print("Employee not found.")
-        return
-
-    clean_date = date_str.strip()
-    clean_status = status.strip().upper()
-
-    if not is_valid_date(clean_date):
-        print("Invalid date. Use YYYY-MM-DD.")
-        return
-
-    if not is_valid_status(clean_status):
-        print("Invalid status. Enter P, A or L.")
-        return
-
-    if clean_date in emp["records"]:
-        print("Attendance already marked for this date.")
-        return
-
-    emp["records"][clean_date] = clean_status
-
-    save_data(employees)
-
-    print("Attendance marked successfully!")
-
-
-# ==========================================
-# 9. VIEW ATTENDANCE REPORT
-# ==========================================
-
-def show_report(employees, emp_id):
-
-    emp = find_employee(employees, emp_id)
-
-    if emp is None:
-        print("Employee not found.")
-        return
-
-    records = emp["records"]
-
-    present = sum(1 for s in records.values() if s == "P")
-    absent = sum(1 for s in records.values() if s == "A")
-    leave = sum(1 for s in records.values() if s == "L")
-
-    total = len(records)
-
-    print("\n========== ATTENDANCE REPORT ==========")
-    print("Employee ID:", emp["id"])
-    print("Employee Name:", emp["name"])
-    print("Present Days:", present)
-    print("Absent Days:", absent)
-    print("Leave Days:", leave)
-
-    if total == 0:
-        print("Attendance: 0.00% (No records)")
+    if save_data(employees):
+        print("Employee Added Successfully!")
+        print("Employee ID:", emp_id)
+        print("Employee Name:", name)
+        print("Department:", department)
     else:
-        percentage = (present / total) * 100
-        print(f"Attendance: {percentage:.2f}%")
-
-    print("=======================================")
+        employees.remove(employee)
 
 
 # ==========================================
@@ -266,7 +280,6 @@ def show_report(employees, emp_id):
 # ==========================================
 
 def view_all_employees(employees):
-
     if not employees:
         print("No employees found.")
         return
@@ -276,83 +289,425 @@ def view_all_employees(employees):
     for emp in employees:
         print(
             f"{emp['id']} | {emp['name']} | "
+            f"{emp['department']} | "
             f"Marked Days: {len(emp['records'])}"
         )
 
 
 # ==========================================
-# 11. DISPLAY MENU
+# 11. UPDATE EMPLOYEE DETAILS
+# ==========================================
+
+def update_employee(employees):
+    emp_id = input("Enter Employee ID: ")
+    emp = find_employee(employees, emp_id)
+
+    if emp is None:
+        print("Employee not found.")
+        return
+
+    new_name = input("Enter new name: ").strip()
+    new_department = input("Enter new department: ").strip()
+
+    if not valid_text(new_name) or not valid_text(new_department):
+        print("Invalid name or department.")
+        return
+
+    old_name = emp["name"]
+    old_department = emp["department"]
+
+    emp["name"] = new_name
+    emp["department"] = new_department
+
+    if save_data(employees):
+        print("Employee details updated successfully!")
+    else:
+        emp["name"] = old_name
+        emp["department"] = old_department
+
+
+# ==========================================
+# 12. DELETE EMPLOYEE
+# ==========================================
+
+def delete_employee(employees):
+    emp_id = input("Enter Employee ID: ")
+    emp = find_employee(employees, emp_id)
+
+    if emp is None:
+        print("Employee not found.")
+        return
+
+    confirm = input(
+        f"Delete {emp['name']}? (Y/N): "
+    ).strip().upper()
+
+    if confirm != "Y":
+        print("Deletion cancelled.")
+        return
+
+    employees.remove(emp)
+
+    if save_data(employees):
+        print("Employee deleted successfully!")
+    else:
+        employees.append(emp)
+
+
+# ==========================================
+# 13. STATUS VALIDATION
+# ==========================================
+
+def is_valid_status(status):
+    return status in VALID_STATUSES
+
+
+# ==========================================
+# 14. MARK ATTENDANCE
+# ==========================================
+
+def mark_attendance(employees):
+    emp_id = input("Enter Employee ID: ")
+    emp = find_employee(employees, emp_id)
+
+    if emp is None:
+        print("Employee not found.")
+        return
+
+    date_str = input("Enter Date (YYYY-MM-DD): ").strip()
+    status = input("Enter Status (P/A/L): ").strip().upper()
+
+    if not is_valid_date(date_str):
+        print("Invalid date. Use YYYY-MM-DD.")
+        return
+
+    if not is_valid_status(status):
+        print("Invalid status. Enter P, A or L.")
+        return
+
+    if date_str in emp["records"]:
+        print("Attendance already marked for this date.")
+        return
+
+    emp["records"][date_str] = status
+
+    if save_data(employees):
+        print("Attendance Marked Successfully!")
+    else:
+        del emp["records"][date_str]
+
+
+# ==========================================
+# 15. UPDATE ATTENDANCE
+# ==========================================
+
+def update_attendance(employees):
+    emp_id = input("Enter Employee ID: ")
+    emp = find_employee(employees, emp_id)
+
+    if emp is None:
+        print("Employee not found.")
+        return
+
+    date_str = input("Enter Date (YYYY-MM-DD): ").strip()
+
+    if not is_valid_date(date_str):
+        print("Invalid date format.")
+        return
+
+    if date_str not in emp["records"]:
+        print("Attendance record not found.")
+        return
+
+    new_status = input("Enter New Status (P/A/L): ").strip().upper()
+
+    if not is_valid_status(new_status):
+        print("Invalid status. Enter P, A or L.")
+        return
+
+    old_status = emp["records"][date_str]
+    emp["records"][date_str] = new_status
+
+    if save_data(employees):
+        print("Attendance updated successfully!")
+    else:
+        emp["records"][date_str] = old_status
+
+
+# ==========================================
+# 16. CALCULATE ATTENDANCE
+# ==========================================
+
+def calculate_attendance(emp):
+    records = emp["records"]
+
+    present = sum(s == "P" for s in records.values())
+    absent = sum(s == "A" for s in records.values())
+    leave = sum(s == "L" for s in records.values())
+
+    total = len(records)
+
+    percentage = (present / total * 100) if total else 0
+
+    return present, absent, leave, total, percentage
+
+
+# ==========================================
+# 17. INDIVIDUAL ATTENDANCE REPORT
+# ==========================================
+
+def show_report(employees):
+    emp_id = input("Enter Employee ID: ")
+    emp = find_employee(employees, emp_id)
+
+    if emp is None:
+        print("Employee not found.")
+        return
+
+    present, absent, leave, total, percentage = (
+        calculate_attendance(emp)
+    )
+
+    print("\n========== ATTENDANCE REPORT ==========")
+    print("Employee ID:", emp["id"])
+    print("Employee Name:", emp["name"])
+    print("Department:", emp["department"])
+    print("Present Days:", present)
+    print("Absent Days:", absent)
+    print("Leave Days:", leave)
+    print("Total Marked Days:", total)
+    print(f"Attendance: {percentage:.2f}%")
+    print("=======================================")
+
+
+# ==========================================
+# 18. MONTHLY ATTENDANCE REPORT
+# ==========================================
+
+def monthly_report(employees):
+    emp_id = input("Enter Employee ID: ")
+    emp = find_employee(employees, emp_id)
+
+    if emp is None:
+        print("Employee not found.")
+        return
+
+    month = input("Enter Month (YYYY-MM): ").strip()
+
+    try:
+        parsed = datetime.strptime(month, "%Y-%m")
+
+        if parsed.strftime("%Y-%m") != month:
+            raise ValueError
+
+    except ValueError:
+        print("Invalid month format.")
+        return
+
+    records = {
+        date: status
+        for date, status in emp["records"].items()
+        if date.startswith(month + "-")
+    }
+
+    present = sum(s == "P" for s in records.values())
+    absent = sum(s == "A" for s in records.values())
+    leave = sum(s == "L" for s in records.values())
+    total = len(records)
+
+    percentage = present / total * 100 if total else 0
+
+    print("\n========== MONTHLY REPORT ==========")
+    print("Employee:", emp["name"])
+    print("Month:", month)
+    print("Present:", present)
+    print("Absent:", absent)
+    print("Leave:", leave)
+    print("Total:", total)
+    print(f"Attendance: {percentage:.2f}%")
+    print("====================================")
+
+
+# ==========================================
+# 19. DATE-WISE ATTENDANCE REPORT
+# ==========================================
+
+def date_wise_report(employees):
+    date_str = input("Enter Date (YYYY-MM-DD): ").strip()
+
+    if not is_valid_date(date_str):
+        print("Invalid date format.")
+        return
+
+    print("\n========== DATE-WISE REPORT ==========")
+
+    found = False
+
+    for emp in employees:
+        if date_str in emp["records"]:
+            found = True
+
+            print(
+                emp["id"], "|",
+                emp["name"], "|",
+                emp["department"], "|",
+                emp["records"][date_str]
+            )
+
+    if not found:
+        print("No attendance records found.")
+
+    print("======================================")
+
+
+# ==========================================
+# 20. VIEW ALL ATTENDANCE
+# ==========================================
+
+def view_all_attendance(employees):
+    print("\n========== ALL ATTENDANCE ==========")
+
+    found = False
+
+    for emp in employees:
+        for date in sorted(emp["records"]):
+            found = True
+
+            print(
+                emp["id"], "|",
+                emp["name"], "|",
+                date, "|",
+                emp["records"][date]
+            )
+
+    if not found:
+        print("No attendance records found.")
+
+    print("====================================")
+
+
+# ==========================================
+# 21. ATTENDANCE DASHBOARD
+# ==========================================
+
+def attendance_dashboard(employees):
+    total_employees = len(employees)
+    total_present = 0
+    total_absent = 0
+    total_leave = 0
+    total_records = 0
+
+    for emp in employees:
+        present, absent, leave, total, percentage = (
+            calculate_attendance(emp)
+        )
+
+        total_present += present
+        total_absent += absent
+        total_leave += leave
+        total_records += total
+
+    percentage = (
+        total_present / total_records * 100
+        if total_records else 0
+    )
+
+    print("\n========== ATTENDANCE DASHBOARD ==========")
+    print("Total Employees:", total_employees)
+    print("Total Present:", total_present)
+    print("Total Absent:", total_absent)
+    print("Total Leave:", total_leave)
+    print("Total Records:", total_records)
+    print(f"Overall Attendance: {percentage:.2f}%")
+    print("==========================================")
+
+
+# ==========================================
+# 22. DISPLAY MENU
 # ==========================================
 
 def display_menu():
-
     print("\n===== EMPLOYEE ATTENDANCE SYSTEM =====")
     print("1. Add Employee")
-    print("2. Mark Attendance")
-    print("3. View Attendance Report")
-    print("4. View All Employees")
-    print("5. Exit")
+    print("2. View All Employees")
+    print("3. Search Employee")
+    print("4. Update Employee Details")
+    print("5. Delete Employee")
+    print("6. Mark Attendance")
+    print("7. Update Attendance")
+    print("8. Individual Attendance Report")
+    print("9. Monthly Attendance Report")
+    print("10. Date-wise Attendance Report")
+    print("11. View All Attendance")
+    print("12. Attendance Dashboard")
+    print("13. Exit")
 
 
 # ==========================================
-# 12. MAIN FUNCTION
+# 23. MAIN FUNCTION
 # ==========================================
 
 def main():
-
     employees = load_data()
 
-    # Automatically create both files at startup
-    save_data(employees)
+    if not os.path.exists(DATA_FILE):
+        save_data(employees)
+    else:
+        export_to_csv(employees)
 
     print("Attendance System Started Successfully!")
 
     while True:
-
         display_menu()
 
         try:
-            choice = input("Enter your choice (1-5): ").strip()
+            choice = input("Enter your choice (1-13): ").strip()
 
             if choice == "1":
-
-                name = input("Enter employee name: ")
-                add_employee(employees, name)
+                add_employee(employees)
 
             elif choice == "2":
-
-                emp_id = input("Enter Employee ID: ")
-                date_str = input("Enter Date (YYYY-MM-DD): ")
-                status = input("Enter Status (P/A/L): ")
-
-                mark_attendance(
-                    employees,
-                    emp_id,
-                    date_str,
-                    status
-                )
-
-            elif choice == "3":
-
-                emp_id = input("Enter Employee ID: ")
-                show_report(employees, emp_id)
-
-            elif choice == "4":
-
                 view_all_employees(employees)
 
+            elif choice == "3":
+                search_employee(employees)
+
+            elif choice == "4":
+                update_employee(employees)
+
             elif choice == "5":
+                delete_employee(employees)
 
+            elif choice == "6":
+                mark_attendance(employees)
+
+            elif choice == "7":
+                update_attendance(employees)
+
+            elif choice == "8":
+                show_report(employees)
+
+            elif choice == "9":
+                monthly_report(employees)
+
+            elif choice == "10":
+                date_wise_report(employees)
+
+            elif choice == "11":
+                view_all_attendance(employees)
+
+            elif choice == "12":
+                attendance_dashboard(employees)
+
+            elif choice == "13":
                 save_data(employees)
-
                 print("\nData saved successfully!")
                 print("TXT and CSV files updated.")
                 print("Goodbye!")
-
                 break
 
             else:
-                print("Invalid choice. Enter 1 to 5.")
+                print("Invalid choice. Enter 1 to 13.")
 
         except (EOFError, KeyboardInterrupt):
             save_data(employees)
@@ -362,7 +717,7 @@ def main():
 
 
 # ==========================================
-# 13. PROGRAM START
+# 24. PROGRAM START
 # ==========================================
 
 if __name__ == "__main__":
