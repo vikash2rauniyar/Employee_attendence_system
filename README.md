@@ -5,13 +5,15 @@ Program: B.Tech / CSE / First Sem / Section – J
 Course: Programming Fundamentals and Logic Building Using Python ("RU-100-01-0021")
 Language: Python 3
 
+---
+
 Problem Statement
 
 Develop a console-based Employee Attendance Management System that allows users to manage employee details, record daily attendance, update attendance records, and generate different attendance reports.
 
-The system supports Present ("P"), Absent ("A"), and Leave ("L") attendance statuses.
+The system supports three attendance statuses: Present ("P"), Absent ("A"), and Leave ("L").
 
-All employee and attendance data is stored automatically in text and CSV files for persistent storage.
+All employee and attendance data is automatically stored in text and CSV files for persistent storage.
 
 Features
 
@@ -41,8 +43,8 @@ Project Files
 - "employee_attendance.py" — Main Python application.
 - "attendance.txt" — Stores employee and attendance records.
 - "attendance.csv" — Automatically generated attendance spreadsheet data.
-- "README.md" — Project overview and instructions.
-- "Project_Report.md" — Detailed project documentation.
+- "README.md" — Project overview and usage instructions.
+- "Project_Report.md" — Detailed project documentation and test report.
 - "verify_test_cases.py" — Project testing and verification.
 - "run_verification.bat" — Runs the verification script.
 - "start_project.bat" — Starts the attendance system.
@@ -89,7 +91,9 @@ Attendance Percentage Formula
 
 Attendance Percentage is calculated using:
 
-"(Present Days / Total Marked Days) × 100"
+Attendance Percentage = (Present Days / Total Marked Days) × 100
+
+If no attendance records are available, the attendance percentage is displayed as "0.00%".
 
 Automatic File Management
 
@@ -100,9 +104,11 @@ The system automatically creates and updates:
 
 Both files are updated automatically whenever employee or attendance information is changed successfully.
 
+The CSV file is also refreshed when the application starts.
+
 Testing
 
-The system can be tested using "verify_test_cases.py".
+The system includes a verification script named "verify_test_cases.py" for testing the application.
 
 Important test scenarios include:
 
@@ -131,6 +137,7 @@ Technologies Used
 - File Handling
 - Lists and Dictionaries
 - Functions and Conditional Statements
+- Exception Handling
 
 Conclusion
 
@@ -138,4 +145,4 @@ The Employee Attendance Management System is a Python-based console application 
 
 It provides employee management, attendance tracking, multiple reports, dashboard statistics, input validation, and automatic data storage using TXT and CSV files.
 
-The project demonstrates practical applications of Python programming, functions, data structures, file handling, and modular programming.
+The project demonstrates practical applications of Python programming, functions, data structures, file handling, exception handling, and modular programming.
