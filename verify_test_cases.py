@@ -1,115 +1,313 @@
-"""
-Verification script for PS No. 35 - Employee Attendance System
-Runs all 4 official assignment test cases and checks the outputs automatically.
-"""
 
-import subprocess
-import sys
 import os
+import sys
+import csv
+import shutil
+import tempfile
+import subprocess
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 MAIN_SCRIPT = os.path.join(SCRIPT_DIR, "employee_attendance.py")
-DATA_FILE = os.path.join(SCRIPT_DIR, "attendance.txt")
+
 
 def run_test():
     print("=" * 60)
-    print(" RUNNING AUTOMATIC TEST CASES (RU PS No. 35) ")
+    print(" EMPLOYEE ATTENDANCE SYSTEM - VERIFICATION ")
     print("=" * 60)
 
-    # 1. Clear attendance.txt for fresh test run
-    if os.path.exists(DATA_FILE):
-        with open(DATA_FILE, "w", encoding="utf-8") as f:
-            f.write("")
-
-    # Sequence of user inputs to test all 4 cases:
-    # TC 1: Option 1 -> Name: Aman
-    # TC 2: Option 3 -> ID: E101
-    # TC 3a: Option 2 -> E999, 2026-08-01, P
-    # TC 3b: Option 2 -> E101, 2026-13-45, P
-    # TC 3c: Option 2 -> E101, 2026-08-01, X
-    # TC 4: Option 2 -> 2026-08-01 P
-    #       Option 2 -> 2026-08-02 P
-    #       Option 2 -> 2026-08-03 A
-    #       Option 2 -> 2026-08-04 L
-    #       Option 2 -> 2026-08-02 P (duplicate)
-    #       Option 3 -> E101 (Report)
-    # Exit: Option 5
-    test_inputs = "\n".join([
-        "1", "Aman",                          # TC 1
-        "3", "E101",                          # TC 2
-        "2", "E999", "2026-08-01", "P",       # TC 3a
-        "2", "E101", "2026-13-45", "P",       # TC 3b
-        "2", "E101", "2026-08-01", "X",       # TC 3c
-        "2", "E101", "2026-08-01", "P",       # TC 4 mark 1
-        "2", "E101", "2026-08-02", "P",       # TC 4 mark 2
-        "2", "E101", "2026-08-03", "A",       # TC 4 mark 3
-        "2", "E101", "2026-08-04", "L",       # TC 4 mark 4
-        "2", "E101", "2026-08-02", "P",       # TC 4 duplicate test
-        "3", "E101",                          # TC 4 view report
-        "5"                                   # Exit
-    ]) + "\n"
-
-    proc = subprocess.run(
-        [sys.executable, MAIN_SCRIPT],
-        input=test_inputs,
-        text=True,
-        capture_output=True,
-        encoding="utf-8"
-    )
-
-    output = proc.stdout
-    errors = proc.stderr
-
-    if proc.returncode != 0:
-        print("[FAIL] Program crashed with error:")
-        print(errors)
+    if not os.path.exists(MAIN_SCRIPT):
+        print("[FAIL] employee_attendance.py not found.")
         return False
 
-    checks = [
-        ("Test Case 1: Add Employee Aman -> E101", "Employee added: E101 | Aman"),
-        ("Test Case 2: Zero Attendance Report", "Aman: Present 0 | Absent 0 | Leave 0"),
-        ("Test Case 2: Zero Percentage", "Attendance: 0.00% (no records)"),
-        ("Test Case 3a: Non-existent Employee", "Employee E999 not found."),
-        ("Test Case 3b: Invalid Date Format", "Invalid date. Use YYYY-MM-DD."),
-        ("Test Case 3c: Invalid Status Code", "Invalid status. Enter P, A or L."),
-        ("Test Case 4: Duplicate Date Blocked", "Attendance for 2026-08-02 is already marked."),
-        ("Test Case 4: Final Attendance Counts", "Aman: Present 2 | Absent 1 | Leave 1"),
-        ("Test Case 4: Final Attendance %", "Attendance: 50.00%"),
-    ]
+    passed = 0
+    failed = 0
 
-    all_passed = True
-    print("\n--- TEST CASE VERIFICATION RESULTS ---")
-    for description, expected in checks:
-        if expected in output:
-            print(f" [PASS] {description}")
+    def check(description, condition):
+        nonlocal passed, failed
+
+        if condition:
+            print("[PASS]", description)
+            passed += 1
         else:
-            print(f" [FAIL] {description}")
-            print(f"        Expected snippet: {expected}")
-            all_passed = False
+            print("[FAIL]", description)
+            failed += 1
 
-    # Check file persistence
-    with open(DATA_FILE, "r", encoding="utf-8") as f:
-        file_content = f.read().strip()
+    with tempfile.TemporaryDirectory() as test_dir:
 
-    expected_file_line = "E101|Aman|2026-08-01:P,2026-08-02:P,2026-08-03:A,2026-08-04:L"
-    if expected_file_line in file_content:
-        print(f" [PASS] File Persistence: Data correctly saved to attendance.txt")
+        test_script = os.path.join(
+            test_dir, "employee_attendance.py"
+        )
+
+        shutil.copy2(MAIN_SCRIPT, test_script)
+
+        data_file = os.path.join(test_dir, "attendance.txt")
+        csv_file = os.path.join(test_dir, "attendance.csv")
+
+        def run_app(inputs):
+            return subprocess.run(
+                [sys.executable, test_script],
+                input="\n".join(inputs) + "\n",
+                text=True,
+                capture_output=True,
+                encoding="utf-8",
+                timeout=15
+            )
+
+        try:
+
+            # Test 1: Startup and automatic files
+            proc = run_app(["13"])
+
+            check(
+                "Program starts successfully",
+                proc.returncode == 0
+            )
+
+            check(
+                "TXT file created",
+                os.path.exists(data_file)
+            )
+
+            check(
+                "CSV file created",
+                os.path.exists(csv_file)
+            )
+
+            # Test 2: Add employee
+            proc = run_app([
+                "1", "Aman", "Computer Science",
+                "13"
+            ])
+
+            check(
+                "Employee E101 added",
+                "E101" in proc.stdout
+                and "Aman" in proc.stdout
+            )
+
+            # Test 3: Add second employee
+            proc = run_app([
+                "1", "Rahul", "IT",
+                "13"
+            ])
+
+            check(
+                "Employee E102 generated",
+                "E102" in proc.stdout
+            )
+
+            # Test 4: Search employee
+            proc = run_app(["3", "Aman", "13"])
+
+            check(
+                "Search employee by name",
+                "Aman" in proc.stdout
+            )
+
+            # Test 5: Update employee
+            proc = run_app([
+                "4", "E101",
+                "Aman Kumar", "Computer Science",
+                "13"
+            ])
+
+            check(
+                "Employee details updated",
+                "updated successfully" in proc.stdout.lower()
+            )
+
+            # Test 6: Invalid employee
+            proc = run_app([
+                "6", "E999",
+                "2026-08-01", "P",
+                "13"
+            ])
+
+            check(
+                "Invalid employee rejected",
+                "Employee not found" in proc.stdout
+            )
+
+            # Test 7: Invalid date
+            proc = run_app([
+                "6", "E101",
+                "2026-13-45", "P",
+                "13"
+            ])
+
+            check(
+                "Invalid date rejected",
+                "Invalid date" in proc.stdout
+            )
+
+            # Test 8: Invalid status
+            proc = run_app([
+                "6", "E101",
+                "2026-08-01", "X",
+                "13"
+            ])
+
+            check(
+                "Invalid status rejected",
+                "Invalid status" in proc.stdout
+            )
+
+            # Test 9: Mark attendance
+            proc = run_app([
+                "6", "E101",
+                "2026-08-01", "P",
+                "6", "E101",
+                "2026-08-02", "P",
+                "6", "E101",
+                "2026-08-03", "A",
+                "6", "E101",
+                "2026-08-04", "L",
+                "13"
+            ])
+
+            check(
+                "Attendance marking",
+                "Attendance Marked Successfully" in proc.stdout
+            )
+
+            # Test 10: Duplicate attendance
+            proc = run_app([
+                "6", "E101",
+                "2026-08-02", "P",
+                "13"
+            ])
+
+            check(
+                "Duplicate attendance prevented",
+                "already marked" in proc.stdout
+            )
+
+            # Test 11: Update attendance
+            proc = run_app([
+                "7", "E101",
+                "2026-08-03", "P",
+                "13"
+            ])
+
+            check(
+                "Attendance updated",
+                "updated successfully" in proc.stdout.lower()
+            )
+
+            # Test 12: Individual report
+            proc = run_app(["8", "E101", "13"])
+
+            check(
+                "Individual attendance report",
+                "ATTENDANCE REPORT" in proc.stdout
+            )
+
+            # Test 13: Monthly report
+            proc = run_app(["9", "E101", "2026-08", "13"])
+
+            check(
+                "Monthly report",
+                "MONTHLY REPORT" in proc.stdout
+            )
+
+            # Test 14: Date-wise report
+            proc = run_app(["10", "2026-08-01", "13"])
+
+            check(
+                "Date-wise report",
+                "DATE-WISE REPORT" in proc.stdout
+            )
+
+            # Test 15: All attendance
+            proc = run_app(["11", "13"])
+
+            check(
+                "View all attendance",
+                "ALL ATTENDANCE" in proc.stdout
+            )
+
+            # Test 16: Dashboard
+            proc = run_app(["12", "13"])
+
+            check(
+                "Attendance dashboard",
+                "ATTENDANCE DASHBOARD" in proc.stdout
+            )
+
+            # Test 17: TXT verification
+            with open(data_file, encoding="utf-8") as file:
+                content = file.read()
+
+            check(
+                "TXT data persistence",
+                "E101|Aman Kumar|Computer Science|" in content
+            )
+
+            # Test 18: CSV verification
+            with open(
+                csv_file, newline="", encoding="utf-8-sig"
+            ) as file:
+
+                rows = list(csv.DictReader(file))
+
+            check(
+                "CSV contains employee data",
+                any(
+                    row["Employee ID"] == "E101"
+                    and row["Employee Name"] == "Aman Kumar"
+                    for row in rows
+                )
+            )
+
+            # Test 19: Delete employee
+            proc = run_app(["5", "E102", "Y", "13"])
+
+            check(
+                "Employee deletion",
+                "deleted successfully" in proc.stdout.lower()
+            )
+
+            with open(data_file, encoding="utf-8") as file:
+                content = file.read()
+
+            check(
+                "Deleted employee removed from TXT",
+                "E102|" not in content
+            )
+
+            # Test 20: Old format compatibility
+            with open(data_file, "w", encoding="utf-8") as file:
+                file.write("E150|Old Employee|2026-08-01:P\n")
+
+            proc = run_app(["2", "13"])
+
+            check(
+                "Old TXT format compatibility",
+                "Old Employee" in proc.stdout
+                and "Not Assigned" in proc.stdout
+            )
+
+        except (OSError, subprocess.SubprocessError) as error:
+            print("[ERROR]", error)
+            failed += 1
+
+    print("\n" + "=" * 60)
+    print(" VERIFICATION SUMMARY ")
+    print("=" * 60)
+    print("Passed Tests :", passed)
+    print("Failed Tests :", failed)
+    print("Total Tests  :", passed + failed)
+
+    if failed == 0:
+        print("\nALL TESTS PASSED!")
     else:
-        print(f" [FAIL] File Persistence: attendance.txt content mismatch.")
-        print(f"        Found: {file_content}")
-        all_passed = False
-
-    # Reset attendance.txt to clean state after test
-    with open(DATA_FILE, "w", encoding="utf-8") as f:
-        f.write("")
+        print("\nSOME TESTS FAILED. CHECK THE CODE.")
 
     print("=" * 60)
-    if all_passed:
-        print(" RESULT: ALL TEST CASES PASSED! PROJECT 100% CORRECT HAI! ")
-    else:
-        print(" RESULT: SOME TESTS FAILED. PLEASE CHECK OUTPUT. ")
-    print("=" * 60)
-    return all_passed
+
+    return failed == 0
+
 
 if __name__ == "__main__":
-    run_test()
+    success = run_test()
+    sys.exit(0 if success else 1)
