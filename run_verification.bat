@@ -1,9 +1,17 @@
+
 @echo off
-title Testing Employee Attendance System (PS No. 35)
-cd /d "%~dp0"
-echo ========================================================
-echo Checking Project with Official Test Cases...
-echo ========================================================
+title Employee Attendance System - Verification
+
+echo ==========================================
+echo EMPLOYEE ATTENDANCE SYSTEM
+echo TEST VERIFICATION
+echo ==========================================
+
 python verify_test_cases.py
+
 echo.
+echo ==========================================
+echo Verification Completed
+echo ==========================================
+
 pause
